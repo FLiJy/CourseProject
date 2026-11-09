@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,21 +33,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.courseprojecttaskmanager.data.model.User
+import kotlinx.coroutines.launch
 
 @Composable
 fun AuthScreen(
     onLoginSuccess: (User) -> Unit,
     onRegisterSuccess: (User) -> Unit,
-    onLoginClick: (email: String, pass: String) -> Result<User>,
-    onRegisterClick: (email: String, pass: String, name: String) -> Result<User>,
+    onLoginClick: suspend (email: String, pass: String) -> Result<User>,
+    onRegisterClick: suspend (email: String, pass: String, name: String) -> Result<User>,
     modifier: Modifier = Modifier
 ) {
+    val scope = rememberCoroutineScope()
     var selectedTabIndex by remember { mutableIntStateOf(0) } // 0 = Вход, 1 = Регистрация
 
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isLoading by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -55,7 +59,6 @@ fun AuthScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        // App title
         Text(
             text = "Менеджер Задач",
             style = MaterialTheme.typography.headlineMedium,
@@ -87,7 +90,6 @@ fun AuthScreen(
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Табы переключения Вход / Регистрация
                 TabRow(
                     selectedTabIndex = selectedTabIndex,
                     modifier = Modifier.fillMaxWidth()
@@ -112,7 +114,6 @@ fun AuthScreen(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // Поле имени (только при регистрации)
                 if (selectedTabIndex == 1) {
                     OutlinedTextField(
                         value = name,
@@ -127,7 +128,6 @@ fun AuthScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 
-                // Поле Email
                 OutlinedTextField(
                     value = email,
                     onValueChange = {
@@ -142,7 +142,6 @@ fun AuthScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Поле Пароль
                 OutlinedTextField(
                     value = password,
                     onValueChange = {
@@ -156,7 +155,6 @@ fun AuthScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Ошибка
                 errorMessage?.let { error ->
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
@@ -169,27 +167,30 @@ fun AuthScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                // Кнопка действий
                 Button(
                     onClick = {
-                        if (selectedTabIndex == 0) {
-                            // Вход
-                            val result = onLoginClick(email, password)
-                            result.onSuccess { user ->
-                                onLoginSuccess(user)
-                            }.onFailure { ex ->
-                                errorMessage = ex.message ?: "Ошибка входа"
+                        if (isLoading) return@Button
+                        isLoading = true
+                        scope.launch {
+                            if (selectedTabIndex == 0) {
+                                val result = onLoginClick(email, password)
+                                result.onSuccess { user ->
+                                    onLoginSuccess(user)
+                                }.onFailure { ex ->
+                                    errorMessage = ex.message ?: "Ошибка входа"
+                                }
+                            } else {
+                                val result = onRegisterClick(email, password, name)
+                                result.onSuccess { user ->
+                                    onRegisterSuccess(user)
+                                }.onFailure { ex ->
+                                    errorMessage = ex.message ?: "Ошибка регистрации"
+                                }
                             }
-                        } else {
-                            // Регистрация
-                            val result = onRegisterClick(email, password, name)
-                            result.onSuccess { user ->
-                                onRegisterSuccess(user)
-                            }.onFailure { ex ->
-                                errorMessage = ex.message ?: "Ошибка регистрации"
-                            }
+                            isLoading = false
                         }
                     },
+                    enabled = !isLoading,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
@@ -218,4 +219,3 @@ fun AuthScreenPreview() {
         )
     }
 }
-

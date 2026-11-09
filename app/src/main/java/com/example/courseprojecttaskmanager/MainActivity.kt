@@ -1,5 +1,6 @@
 package com.example.courseprojecttaskmanager
 
+import android.app.DatePickerDialog
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -26,25 +27,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +73,10 @@ import com.example.courseprojecttaskmanager.data.repository.TaskRepository
 import com.example.courseprojecttaskmanager.ui.auth.AuthScreen
 import com.example.courseprojecttaskmanager.ui.profile.ProfileDialog
 import com.example.courseprojecttaskmanager.ui.theme.CourseProjecttaskManagerTheme
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,7 +100,28 @@ fun AppNavigation(modifier: Modifier = Modifier) {
     val authRepository = remember { AuthRepository(context) }
     val taskRepository = remember { TaskRepository(context) }
 
-    var currentUser by remember { mutableStateOf(authRepository.getCurrentUser()) }
+    var currentUser by remember { mutableStateOf<User?>(null) }
+    var isAuthLoaded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        try {
+            currentUser = authRepository.getCurrentUser()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        } finally {
+            isAuthLoaded = true
+        }
+    }
+
+    if (!isAuthLoaded) {
+        Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator()
+        }
+        return
+    }
 
     Crossfade(targetState = currentUser, label = "AuthFlow") { user ->
         if (user == null) {
@@ -130,11 +162,16 @@ fun MainTaskScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
-    // Список задач, загруженных из репозитория для текущего пользователя
-    val tasks = remember(user.id) {
-        mutableStateListOf<TaskItem>().apply {
-            addAll(taskRepository.getTasksForUser(user.id))
+    val tasks = remember { mutableStateListOf<TaskItem>() }
+
+    LaunchedEffect(user.id) {
+        try {
+            tasks.clear()
+            tasks.addAll(taskRepository.getTasksForUser(user.id))
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
@@ -144,7 +181,7 @@ fun MainTaskScreen(
     Row(
         modifier = modifier.fillMaxSize()
     ) {
-        // --- ЛЕВАЯ ПАНЕЛЬ (Боковая навигация из концепта) ---
+        // --- ЛЕВАЯ ПАНЕЛЬ ---
         Column(
             modifier = Modifier
                 .fillMaxHeight()
@@ -171,7 +208,7 @@ fun MainTaskScreen(
                     )
                 }
 
-                // 2. Кнопка просмотра календаря с задачами на даты (18 / Календарь)
+                // 2. Кнопка просмотра календаря
                 SidebarButton(
                     onClick = {
                         Toast.makeText(context, "Календарь с задачами на даты", Toast.LENGTH_SHORT).show()
@@ -213,7 +250,6 @@ fun MainTaskScreen(
             }
         }
 
-        // Вертикальный разделитель левой панели
         VerticalDivider(
             color = MaterialTheme.colorScheme.outlineVariant,
             thickness = 1.dp
@@ -225,7 +261,6 @@ fun MainTaskScreen(
                 .fillMaxSize()
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            // Заголовок "ЗАДАЧИ"
             Text(
                 text = "ЗАДАЧИ",
                 style = MaterialTheme.typography.titleMedium,
@@ -238,7 +273,6 @@ fun MainTaskScreen(
                     .padding(bottom = 4.dp)
             )
 
-            // Отображение профиля
             Text(
                 text = user.name.ifBlank { user.email },
                 style = MaterialTheme.typography.bodySmall,
@@ -249,7 +283,6 @@ fun MainTaskScreen(
                     .padding(bottom = 16.dp)
             )
 
-            // Список задач
             if (tasks.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -276,8 +309,16 @@ fun MainTaskScreen(
                                 if (index != -1) {
                                     val updated = task.copy(isCompleted = !task.isCompleted)
                                     tasks[index] = updated
-                                    taskRepository.updateTask(updated)
+                                    scope.launch {
+                                        taskRepository.updateTask(updated)
+                                    }
                                 }
+                            },
+                            onDeleteTask = {
+                                scope.launch {
+                                    taskRepository.deleteTask(task.id)
+                                }
+                                tasks.removeIf { it.id == task.id }
                             }
                         )
                     }
@@ -286,7 +327,6 @@ fun MainTaskScreen(
         }
     }
 
-    // Диалог создания задачи
     if (showAddTaskDialog) {
         AddTaskDialog(
             onDismiss = { showAddTaskDialog = false },
@@ -297,14 +337,15 @@ fun MainTaskScreen(
                     subtask = subtask,
                     date = date
                 )
-                taskRepository.addTask(newTask)
+                scope.launch {
+                    taskRepository.addTask(newTask)
+                }
                 tasks.add(newTask)
                 showAddTaskDialog = false
             }
         )
     }
 
-    // Диалог профиля пользователя
     if (showProfileDialog) {
         ProfileDialog(
             user = user,
@@ -350,7 +391,8 @@ fun SidebarButton(
 @Composable
 fun TaskCard(
     task: TaskItem,
-    onToggleComplete: () -> Unit
+    onToggleComplete: () -> Unit,
+    onDeleteTask: () -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -369,7 +411,7 @@ fun TaskCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalAlignment = Alignment.Top
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Checkbox(
                 checked = task.isCompleted,
@@ -381,7 +423,6 @@ fun TaskCard(
             Column(
                 modifier = Modifier.weight(1f)
             ) {
-                // Название задачи
                 Text(
                     text = task.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -395,7 +436,6 @@ fun TaskCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                // Подзадача
                 if (task.subtask.isNotBlank()) {
                     Text(
                         text = task.subtask,
@@ -407,7 +447,6 @@ fun TaskCard(
                     )
                 }
 
-                // Дата задачи
                 if (task.date.isNotBlank()) {
                     Text(
                         text = task.date,
@@ -416,6 +455,18 @@ fun TaskCard(
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
+            }
+
+            IconButton(
+                onClick = onDeleteTask,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = "Удалить задачу",
+                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                    modifier = Modifier.size(22.dp)
+                )
             }
         }
     }
@@ -426,9 +477,27 @@ fun AddTaskDialog(
     onDismiss: () -> Unit,
     onTaskAdded: (title: String, subtask: String, date: String) -> Unit
 ) {
+    val context = LocalContext.current
     var title by remember { mutableStateOf("") }
     var subtask by remember { mutableStateOf("") }
     var date by remember { mutableStateOf("") }
+
+    val calendar = remember { Calendar.getInstance() }
+    val datePickerDialog = remember {
+        DatePickerDialog(
+            context,
+            { _, year, month, dayOfMonth ->
+                val selectedCal = Calendar.getInstance().apply {
+                    set(year, month, dayOfMonth)
+                }
+                val sdf = SimpleDateFormat("d MMMM yyyy", Locale.forLanguageTag("ru"))
+                date = sdf.format(selectedCal.time)
+            },
+            calendar.get(Calendar.YEAR),
+            calendar.get(Calendar.MONTH),
+            calendar.get(Calendar.DAY_OF_MONTH)
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -451,13 +520,37 @@ fun AddTaskDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = date,
-                    onValueChange = { date = it },
-                    label = { Text("Дата задачи (например, 18 Октября)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { datePickerDialog.show() }
+                ) {
+                    OutlinedTextField(
+                        value = date,
+                        onValueChange = {},
+                        readOnly = true,
+                        enabled = false,
+                        label = { Text("Дата задачи") },
+                        placeholder = { Text("Выберите дату из календаря") },
+                        trailingIcon = {
+                            IconButton(onClick = { datePickerDialog.show() }) {
+                                Icon(
+                                    imageVector = Icons.Default.DateRange,
+                                    contentDescription = "Выбрать дату из календаря",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                            disabledBorderColor = MaterialTheme.colorScheme.outline,
+                            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            disabledPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         },
         confirmButton = {
@@ -484,6 +577,16 @@ fun AddTaskDialog(
 @Composable
 fun MainTaskScreenPreview() {
     CourseProjecttaskManagerTheme {
-        Text("Preview")
+        val dummyTask = TaskItem(
+            userId = "123",
+            title = "Пример задачи",
+            subtask = "Описание или подзадача",
+            date = "18 Октября 2026"
+        )
+        TaskCard(
+            task = dummyTask,
+            onToggleComplete = {},
+            onDeleteTask = {}
+        )
     }
 }
