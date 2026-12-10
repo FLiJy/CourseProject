@@ -8,5 +8,7 @@ data class TaskItem(
     val title: String,
     val subtask: String = "",
     val date: String = "",
-    val isCompleted: Boolean = false
+    val isCompleted: Boolean = false,
+    val category: String = "",
+    val tags: List<String> = emptyList()
 )

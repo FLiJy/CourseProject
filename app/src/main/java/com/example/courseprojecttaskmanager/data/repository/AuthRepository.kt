@@ -18,7 +18,7 @@ class AuthRepository(context: Context) {
         private const val KEY_CURRENT_USER_ID = "current_user_id"
     }
 
-    // Регистрация нового пользователя в фоновом потоке
+    // Регистрация нового пользователя
     suspend fun register(email: String, password: String, name: String): Result<User> =
         withContext(Dispatchers.IO) {
             try {
@@ -51,7 +51,7 @@ class AuthRepository(context: Context) {
             }
         }
 
-    // Авторизация пользователя через SQLite DB в фоновом потоке
+    // Авторизация пользователя через SQLite
     suspend fun login(email: String, password: String): Result<User> =
         withContext(Dispatchers.IO) {
             try {
@@ -77,7 +77,7 @@ class AuthRepository(context: Context) {
         prefs.edit().remove(KEY_CURRENT_USER_ID).apply()
     }
 
-    // Получение текущего вошедшего пользователя из SQLite DB
+    // Получение текущего вошедшего пользователя из бд
     suspend fun getCurrentUser(): User? = withContext(Dispatchers.IO) {
         try {
             val currentId = prefs.getString(KEY_CURRENT_USER_ID, null) ?: return@withContext null

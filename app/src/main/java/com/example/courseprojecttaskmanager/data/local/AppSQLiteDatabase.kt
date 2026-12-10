@@ -12,7 +12,7 @@ class AppSQLiteDatabase(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "task_manager_sqlite.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
 
         @Volatile
         private var INSTANCE: AppSQLiteDatabase? = null
@@ -27,7 +27,6 @@ class AppSQLiteDatabase(context: Context) :
     }
 
     override fun onCreate(db: SQLiteDatabase) {
-        // Создание таблицы пользователей
         db.execSQL(
             """
             CREATE TABLE IF NOT EXISTS users (
@@ -38,8 +37,6 @@ class AppSQLiteDatabase(context: Context) :
             )
             """.trimIndent()
         )
-
-        // Создание таблицы задач
         db.execSQL(
             """
             CREATE TABLE IF NOT EXISTS tasks (
@@ -48,19 +45,45 @@ class AppSQLiteDatabase(context: Context) :
                 title TEXT,
                 subtask TEXT,
                 date TEXT,
-                isCompleted INTEGER
+                isCompleted INTEGER,
+                category TEXT,
+                tags TEXT
             )
             """.trimIndent()
         )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS tasks")
-        db.execSQL("DROP TABLE IF EXISTS users")
-        onCreate(db)
+    override fun onOpen(db: SQLiteDatabase) {
+        super.onOpen(db)
+        // Гарантируем добавление колонок category и tags если БД была создана ранее в версии 1
+        try {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN category TEXT")
+        } catch (e: Exception) {
+            // Колонка уже существует
+        }
+        try {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN tags TEXT")
+        } catch (e: Exception) {
+            // Колонка уже существует
+        }
     }
 
-    // --- ПОЛЬЗОВАТЕЛИ (USERS) ---
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            try {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN category TEXT")
+            } catch (e: Exception) {
+                // Игнорируем
+            }
+            try {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN tags TEXT")
+            } catch (e: Exception) {
+                // Игнорируем
+            }
+        }
+    }
+
+    // юзеры
 
     fun getUserByEmail(email: String): UserEntity? {
         val db = readableDatabase
@@ -119,7 +142,7 @@ class AppSQLiteDatabase(context: Context) :
         db.insertWithOnConflict("users", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
-    // --- ЗАДАЧИ (TASKS) ---
+    // задачи
 
     fun getTasksForUser(userId: String): List<TaskEntity> {
         val list = mutableListOf<TaskEntity>()
@@ -141,6 +164,11 @@ class AppSQLiteDatabase(context: Context) :
                 val subtask = c.getString(c.getColumnIndexOrThrow("subtask"))
                 val date = c.getString(c.getColumnIndexOrThrow("date"))
                 val isCompletedInt = c.getInt(c.getColumnIndexOrThrow("isCompleted"))
+                val categoryIdx = c.getColumnIndex("category")
+                val category = if (categoryIdx != -1) c.getString(categoryIdx) ?: "" else ""
+                val tagsIdx = c.getColumnIndex("tags")
+                val tags = if (tagsIdx != -1) c.getString(tagsIdx) ?: "" else ""
+
                 list.add(
                     TaskEntity(
                         id = id,
@@ -148,7 +176,9 @@ class AppSQLiteDatabase(context: Context) :
                         title = title,
                         subtask = subtask,
                         date = date,
-                        isCompleted = isCompletedInt == 1
+                        isCompleted = isCompletedInt == 1,
+                        category = category,
+                        tags = tags
                     )
                 )
             }
@@ -165,6 +195,8 @@ class AppSQLiteDatabase(context: Context) :
             put("subtask", task.subtask)
             put("date", task.date)
             put("isCompleted", if (task.isCompleted) 1 else 0)
+            put("category", task.category)
+            put("tags", task.tags)
         }
         db.insertWithOnConflict("tasks", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -176,6 +208,8 @@ class AppSQLiteDatabase(context: Context) :
             put("subtask", task.subtask)
             put("date", task.date)
             put("isCompleted", if (task.isCompleted) 1 else 0)
+            put("category", task.category)
+            put("tags", task.tags)
         }
         db.update("tasks", values, "id = ?", arrayOf(task.id))
     }
