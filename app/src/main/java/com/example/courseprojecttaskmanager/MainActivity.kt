@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -76,11 +77,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.courseprojecttaskmanager.data.model.TaskItem
 import com.example.courseprojecttaskmanager.data.model.User
+import com.example.courseprojecttaskmanager.data.repository.AppThemeMode
 import com.example.courseprojecttaskmanager.data.repository.AuthRepository
+import com.example.courseprojecttaskmanager.data.repository.SettingsRepository
 import com.example.courseprojecttaskmanager.data.repository.TaskRepository
 import com.example.courseprojecttaskmanager.ui.auth.AuthScreen
 import com.example.courseprojecttaskmanager.ui.calendar.CalendarScreen
 import com.example.courseprojecttaskmanager.ui.profile.ProfileDialog
+import com.example.courseprojecttaskmanager.ui.settings.SettingsScreen
 import com.example.courseprojecttaskmanager.ui.theme.CourseProjecttaskManagerTheme
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -89,7 +93,8 @@ import java.util.Locale
 
 enum class AppScreen {
     TASKS,
-    CALENDAR
+    CALENDAR,
+    SETTINGS
 }
 
 class MainActivity : ComponentActivity() {
@@ -97,9 +102,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            CourseProjecttaskManagerTheme {
+            val context = LocalContext.current
+            val settingsRepository = remember { SettingsRepository(context) }
+            var currentThemeMode by remember { mutableStateOf(settingsRepository.getThemeMode()) }
+
+            CourseProjecttaskManagerTheme(themeMode = currentThemeMode) {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     AppNavigation(
+                        currentThemeMode = currentThemeMode,
+                        onThemeModeChanged = { mode ->
+                            currentThemeMode = mode
+                            settingsRepository.setThemeMode(mode)
+                        },
+                        settingsRepository = settingsRepository,
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
@@ -109,7 +124,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppNavigation(modifier: Modifier = Modifier) {
+fun AppNavigation(
+    currentThemeMode: AppThemeMode,
+    onThemeModeChanged: (AppThemeMode) -> Unit,
+    settingsRepository: SettingsRepository,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     val authRepository = remember { AuthRepository(context) }
     val taskRepository = remember { TaskRepository(context) }
@@ -158,6 +178,9 @@ fun AppNavigation(modifier: Modifier = Modifier) {
             MainTaskScreen(
                 user = user,
                 taskRepository = taskRepository,
+                settingsRepository = settingsRepository,
+                currentThemeMode = currentThemeMode,
+                onThemeModeChanged = onThemeModeChanged,
                 onLogout = {
                     authRepository.logout()
                     currentUser = null
@@ -172,6 +195,9 @@ fun AppNavigation(modifier: Modifier = Modifier) {
 fun MainTaskScreen(
     user: User,
     taskRepository: TaskRepository,
+    settingsRepository: SettingsRepository,
+    currentThemeMode: AppThemeMode,
+    onThemeModeChanged: (AppThemeMode) -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -180,10 +206,14 @@ fun MainTaskScreen(
     var currentScreen by remember { mutableStateOf(AppScreen.TASKS) }
     val tasks = remember { mutableStateListOf<TaskItem>() }
 
+    var isNotificationsEnabled by remember {
+        mutableStateOf(settingsRepository.isNotificationsEnabled())
+    }
+
     // Состояния фильтрации и поиска
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("Все") }
-    var selectedStatusFilter by remember { mutableStateOf("Все") } // "Все", "Активные", "Завершённые"
+    var selectedStatusFilter by remember { mutableStateOf("Все") }
 
     var taskToEdit by remember { mutableStateOf<TaskItem?>(null) }
 
@@ -219,6 +249,22 @@ fun MainTaskScreen(
         return
     }
 
+    if (currentScreen == AppScreen.SETTINGS) {
+        SettingsScreen(
+            user = user,
+            currentThemeMode = currentThemeMode,
+            isNotificationsEnabled = isNotificationsEnabled,
+            onThemeModeChanged = onThemeModeChanged,
+            onNotificationsToggled = { enabled ->
+                isNotificationsEnabled = enabled
+                settingsRepository.setNotificationsEnabled(enabled)
+            },
+            onBack = { currentScreen = AppScreen.TASKS },
+            modifier = modifier
+        )
+        return
+    }
+
     // Все доступные уникальные папки
     val defaultCategories = listOf("Все", "Личное", "Работа", "Учёба", "Покупки")
     val taskCategories = tasks.map { it.category }.filter { it.isNotBlank() }.distinct()
@@ -226,21 +272,18 @@ fun MainTaskScreen(
 
     // Итоговый сфильтрованный список задач
     val filteredTasks = tasks.filter { task ->
-        // 1. Фильтр по папке
         val matchesCategory = if (selectedCategory == "Все") {
             true
         } else {
             task.category.equals(selectedCategory, ignoreCase = true)
         }
 
-        // 2. Фильтр по статусу выполнения
         val matchesStatus = when (selectedStatusFilter) {
             "Активные" -> !task.isCompleted
             "Завершённые" -> task.isCompleted
             else -> true
         }
 
-        // 3. Фильтр по поисковому запросу (название, подзадача, папка или теги)
         val matchesSearch = if (searchQuery.isBlank()) {
             true
         } else {
@@ -307,6 +350,19 @@ fun MainTaskScreen(
                             modifier = Modifier.padding(top = 4.dp)
                         )
                     }
+                }
+
+                // Кнопка настроек
+                SidebarButton(
+                    onClick = { currentScreen = AppScreen.SETTINGS },
+                    desc = "Настройки приложения"
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "Настройки",
+                        modifier = Modifier.size(26.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
