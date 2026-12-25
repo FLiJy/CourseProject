@@ -224,7 +224,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = "Менеджер Задач v1.0 (MVP)",
+                    text = "FLiJTaskManager v1.0 (MVP)",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary,
                     fontWeight = FontWeight.Bold

@@ -16,5 +16,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CourseProject(taskManager)"
+rootProject.name = "FLiJTaskManager"
 include(":app")
