@@ -1,6 +1,11 @@
 package com.example.courseprojecttaskmanager.ui.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -32,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.example.courseprojecttaskmanager.data.model.User
 import com.example.courseprojecttaskmanager.data.repository.AppThemeMode
 import com.example.courseprojecttaskmanager.notification.NotificationHelper
@@ -47,6 +53,23 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = { isGranted ->
+            if (isGranted) {
+                NotificationHelper.showNotification(
+                    context = context,
+                    title = "🔔 Проверка уведомлений",
+                    message = "Уведомления работают отлично!",
+                    notificationId = 9999
+                )
+                Toast.makeText(context, "Уведомление отправлено!", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "Разрешите отправку уведомлений в настройках!", Toast.LENGTH_LONG).show()
+            }
+        }
+    )
 
     Column(
         modifier = modifier
@@ -171,13 +194,32 @@ fun SettingsScreen(
 
                 Button(
                     onClick = {
-                        NotificationHelper.showNotification(
-                            context = context,
-                            title = "🔔 Проверка уведомлений",
-                            message = "Уведомления работают отлично!",
-                            notificationId = 9999
-                        )
-                        Toast.makeText(context, "Уведомление отправлено!", Toast.LENGTH_SHORT).show()
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            val hasPermission = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) == PackageManager.PERMISSION_GRANTED
+
+                            if (!hasPermission) {
+                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                NotificationHelper.showNotification(
+                                    context = context,
+                                    title = "🔔 Проверка уведомлений",
+                                    message = "Уведомления работают отлично!",
+                                    notificationId = 9999
+                                )
+                                Toast.makeText(context, "Уведомление отправлено!", Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            NotificationHelper.showNotification(
+                                context = context,
+                                title = "🔔 Проверка уведомлений",
+                                message = "Уведомления работают отлично!",
+                                notificationId = 9999
+                            )
+                            Toast.makeText(context, "Уведомление отправлено!", Toast.LENGTH_SHORT).show()
+                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
@@ -274,4 +316,3 @@ fun SettingsScreenPreview() {
         )
     }
 }
-

@@ -2,6 +2,7 @@ package com.example.courseprojecttaskmanager.data.repository
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Patterns
 import com.example.courseprojecttaskmanager.data.local.AppSQLiteDatabase
 import com.example.courseprojecttaskmanager.data.local.entity.UserEntity
 import com.example.courseprojecttaskmanager.data.model.User
@@ -26,6 +27,12 @@ class AuthRepository(context: Context) {
                 if (cleanEmail.isBlank()) {
                     return@withContext Result.failure(Exception("Email не может быть пустым"))
                 }
+
+                // Валидация формата e-mail адреса
+                if (!Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
+                    return@withContext Result.failure(Exception("Введите корректный адрес электронной почты (например, name@mail.ru)"))
+                }
+
                 if (password.length < 4) {
                     return@withContext Result.failure(Exception("Пароль должен содержать не менее 4 символов"))
                 }
@@ -56,6 +63,10 @@ class AuthRepository(context: Context) {
         withContext(Dispatchers.IO) {
             try {
                 val cleanEmail = email.trim().lowercase()
+                if (!Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
+                    return@withContext Result.failure(Exception("Введите корректный адрес электронной почты"))
+                }
+
                 val userEntity = db.getUserByEmail(cleanEmail)
                     ?: return@withContext Result.failure(Exception("Пользователь с таким Email не найден"))
 

@@ -55,16 +55,13 @@ class AppSQLiteDatabase(context: Context) :
 
     override fun onOpen(db: SQLiteDatabase) {
         super.onOpen(db)
-        // Гарантируем добавление колонок category и tags если БД была создана ранее в версии 1
         try {
             db.execSQL("ALTER TABLE tasks ADD COLUMN category TEXT")
         } catch (e: Exception) {
-            // Колонка уже существует
         }
         try {
             db.execSQL("ALTER TABLE tasks ADD COLUMN tags TEXT")
         } catch (e: Exception) {
-            // Колонка уже существует
         }
     }
 
@@ -73,12 +70,10 @@ class AppSQLiteDatabase(context: Context) :
             try {
                 db.execSQL("ALTER TABLE tasks ADD COLUMN category TEXT")
             } catch (e: Exception) {
-                // Игнорируем
             }
             try {
                 db.execSQL("ALTER TABLE tasks ADD COLUMN tags TEXT")
             } catch (e: Exception) {
-                // Игнорируем
             }
         }
     }
