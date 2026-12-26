@@ -2,6 +2,7 @@ package com.example.courseprojecttaskmanager
 
 import android.app.DatePickerDialog
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
@@ -35,16 +38,20 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -86,6 +93,7 @@ import com.example.courseprojecttaskmanager.ui.calendar.CalendarScreen
 import com.example.courseprojecttaskmanager.ui.profile.ProfileDialog
 import com.example.courseprojecttaskmanager.ui.settings.SettingsScreen
 import com.example.courseprojecttaskmanager.ui.theme.CourseProjecttaskManagerTheme
+import com.example.courseprojecttaskmanager.util.ExportImportHelper
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -201,6 +209,7 @@ fun MainTaskScreen(
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var currentScreen by remember { mutableStateOf(AppScreen.TASKS) }
@@ -210,12 +219,16 @@ fun MainTaskScreen(
         mutableStateOf(settingsRepository.isNotificationsEnabled())
     }
 
-    // Состояния фильтрации и поиска
+    // Состояния фильтрации, поиска и меню
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("Все") }
     var selectedStatusFilter by remember { mutableStateOf("Все") }
 
+    var isCategoryDropdownExpanded by remember { mutableStateOf(false) }
+    var isStatusDropdownExpanded by remember { mutableStateOf(false) }
+
     var taskToEdit by remember { mutableStateOf<TaskItem?>(null) }
+    var showImportDialog by remember { mutableStateOf(false) }
 
     fun refreshTasks() {
         scope.launch {
@@ -265,12 +278,15 @@ fun MainTaskScreen(
         return
     }
 
-    // Все доступные уникальные папки
+    // Все доступные папки
     val defaultCategories = listOf("Все", "Личное", "Работа", "Учёба", "Покупки")
     val taskCategories = tasks.map { it.category }.filter { it.isNotBlank() }.distinct()
     val allCategories = (defaultCategories + taskCategories).distinct()
 
-    // Итоговый сфильтрованный список задач
+    // Находим ближайшее незавершённое мероприятие / задачу
+    val upcomingTask = tasks.firstOrNull { !it.isCompleted }
+
+    // Отфильтрованный список задач
     val filteredTasks = tasks.filter { task ->
         val matchesCategory = if (selectedCategory == "Все") {
             true
@@ -327,7 +343,7 @@ fun MainTaskScreen(
                     )
                 }
 
-                // Кнопка просмотра календаря
+                // Кнопка календаря
                 SidebarButton(
                     onClick = { currentScreen = AppScreen.CALENDAR },
                     desc = "Кнопка просмотра календаря с задачами на даты"
@@ -385,23 +401,50 @@ fun MainTaskScreen(
             thickness = 1.dp
         )
 
-        // --- ОСНОВНАЯ ОБЛАСТЬ С ЗАДАЧАМИ И ПОИСКОМ ---
+        // --- ОСНОВНАЯ ОБЛАСТЬ С ЗАДАЧАМИ ---
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Text(
-                text = "ЗАДАЧИ",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 2.dp)
-            )
+            // Верхний заголовок с кнопками импорта/экспорта
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { showImportDialog = true },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Импортировать задачи",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Text(
+                    text = "FLiJTaskManager",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+
+                IconButton(
+                    onClick = {
+                        ExportImportHelper.shareTasksFile(context, filteredTasks, selectedCategory)
+                    },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = "Поделиться папкой",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
 
             Text(
                 text = user.name.ifBlank { user.email },
@@ -410,8 +453,50 @@ fun MainTaskScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 10.dp)
+                    .padding(bottom = 8.dp)
             )
+
+            // --- ПАНЕЛЬ БЫСТРОГО ДОСТУПА: БЛИЖАЙШЕЕ МЕРОПРИЯТИЕ ---
+            upcomingTask?.let { task ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "⚡",
+                            fontSize = 20.sp,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Ближайшее мероприятие: ${task.title}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (task.date.isNotBlank() || task.category.isNotBlank()) {
+                                Text(
+                                    text = "${task.date} ${if (task.category.isNotBlank()) "• 📁 ${task.category}" else ""}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             // 1. Поисковая строка
             OutlinedTextField(
@@ -440,12 +525,104 @@ fun MainTaskScreen(
                     .padding(bottom = 8.dp)
             )
 
-            // 2. Фильтр по ПАПКАМ
+            // 2. ВЫПАДАЮЩИЕ СПИСКИ ФИЛЬТРАЦИИ (Папки + Статусы)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            ) {
+                // ВЫПАДАЮЩИЙ СПИСОК ПАПОК
+                Box(modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = { isCategoryDropdownExpanded = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = if (selectedCategory == "Все") "📁 Все папки" else "📁 $selectedCategory",
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = "Выбор папки"
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = isCategoryDropdownExpanded,
+                        onDismissRequest = { isCategoryDropdownExpanded = false }
+                    ) {
+                        allCategories.forEach { category ->
+                            DropdownMenuItem(
+                                text = { Text(if (category == "Все") "📁 Все папки" else "📁 $category") },
+                                onClick = {
+                                    selectedCategory = category
+                                    isCategoryDropdownExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // ВЫПАДАЮЩИЙ СПИСОК СТАТУСОВ
+                Box(modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = { isStatusDropdownExpanded = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = when (selectedStatusFilter) {
+                                "Активные" -> "⏳ Активные"
+                                "Завершённые" -> "✅ Завершённые"
+                                else -> "Все статусы"
+                            },
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.ArrowDropDown,
+                            contentDescription = "Выбор статуса"
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = isStatusDropdownExpanded,
+                        onDismissRequest = { isStatusDropdownExpanded = false }
+                    ) {
+                        listOf("Все", "Активные", "Завершённые").forEach { status ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        when (status) {
+                                            "Активные" -> "⏳ Активные"
+                                            "Завершённые" -> "✅ Завершённые"
+                                            else -> "Все статусы"
+                                        }
+                                    )
+                                },
+                                onClick = {
+                                    selectedStatusFilter = status
+                                    isStatusDropdownExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Быстрая лента прокрутки чипсов папок
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 6.dp)
+                    .padding(bottom = 10.dp)
             ) {
                 items(allCategories) { category ->
                     val isSelected = category == selectedCategory
@@ -454,33 +631,7 @@ fun MainTaskScreen(
                         onClick = { selectedCategory = category },
                         label = {
                             Text(
-                                text = if (category == "Все") "Все папки" else "📁 $category",
-                                fontSize = 11.sp
-                            )
-                        }
-                    )
-                }
-            }
-
-            // 3. Фильтр по СТАТУСУ (Все, Активные, Завершённые)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp)
-            ) {
-                listOf("Все", "Активные", "Завершённые").forEach { status ->
-                    val isSelected = status == selectedStatusFilter
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { selectedStatusFilter = status },
-                        label = {
-                            Text(
-                                text = when (status) {
-                                    "Активные" -> "⏳ Активные"
-                                    "Завершённые" -> "✅ Завершённые"
-                                    else -> "Все статусы"
-                                },
+                                text = if (category == "Все") "Все" else "📁 $category",
                                 fontSize = 11.sp
                             )
                         }
@@ -502,7 +653,7 @@ fun MainTaskScreen(
                 }
             } else {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(
@@ -577,6 +728,26 @@ fun MainTaskScreen(
         )
     }
 
+    // Диалог импорта задач
+    if (showImportDialog) {
+        ImportTasksDialog(
+            onDismiss = { showImportDialog = false },
+            onImportConfirmed = { importText ->
+                val importedTasks = ExportImportHelper.parseImportedTasks(importText, user.id)
+                if (importedTasks.isNotEmpty()) {
+                    scope.launch {
+                        importedTasks.forEach { taskRepository.addTask(it) }
+                        refreshTasks()
+                    }
+                    Toast.makeText(context, "Импортировано задач: ${importedTasks.size}", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Не удалось разобрать данные для импорта", Toast.LENGTH_SHORT).show()
+                }
+                showImportDialog = false
+            }
+        )
+    }
+
     // Диалог профиля пользователя
     if (showProfileDialog) {
         ProfileDialog(
@@ -589,6 +760,53 @@ fun MainTaskScreen(
             }
         )
     }
+}
+
+@Composable
+fun ImportTasksDialog(
+    onDismiss: () -> Unit,
+    onImportConfirmed: (importText: String) -> Unit
+) {
+    var importText by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = "Импортировать задачи / папку") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Вставьте скопированный код или CSV содержимое:",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = importText,
+                    onValueChange = { importText = it },
+                    placeholder = { Text("Вставьте JSON или CSV список задач...") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp)
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (importText.isNotBlank()) {
+                        onImportConfirmed(importText)
+                    }
+                },
+                enabled = importText.isNotBlank()
+            ) {
+                Text("Загрузить")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Отмена")
+            }
+        }
+    )
 }
 
 @Composable
@@ -657,7 +875,6 @@ fun TaskCard(
             Column(
                 modifier = Modifier.weight(1f)
             ) {
-                // Название задачи
                 Text(
                     text = task.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -671,7 +888,6 @@ fun TaskCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                // Подзадача
                 if (task.subtask.isNotBlank()) {
                     Text(
                         text = task.subtask,
@@ -683,7 +899,6 @@ fun TaskCard(
                     )
                 }
 
-                // Дата задачи
                 if (task.date.isNotBlank()) {
                     Text(
                         text = task.date,
@@ -693,14 +908,12 @@ fun TaskCard(
                     )
                 }
 
-                // ПАПКА / КАТЕГОРИЯ и ТЕГИ
                 if (task.category.isNotBlank() || task.tags.isNotEmpty()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.padding(top = 6.dp)
                     ) {
-                        // Бейдж папки
                         if (task.category.isNotBlank()) {
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer,
@@ -716,7 +929,6 @@ fun TaskCard(
                             }
                         }
 
-                        // Бейджи тегов
                         task.tags.forEach { tag ->
                             Surface(
                                 color = MaterialTheme.colorScheme.secondaryContainer,
@@ -735,7 +947,6 @@ fun TaskCard(
                 }
             }
 
-            // Кнопка Редактирования задачи
             IconButton(
                 onClick = onEditTask,
                 modifier = Modifier.size(36.dp)
@@ -748,7 +959,6 @@ fun TaskCard(
                 )
             }
 
-            // Кнопка Удаления задачи
             IconButton(
                 onClick = onDeleteTask,
                 modifier = Modifier.size(36.dp)
@@ -817,7 +1027,6 @@ fun AddTaskDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Выбор даты
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -849,7 +1058,6 @@ fun AddTaskDialog(
                     )
                 }
 
-                // ПАПКА / КАТЕГОРИЯ
                 Column {
                     Text(
                         text = "Папка / Категория:",
@@ -883,7 +1091,6 @@ fun AddTaskDialog(
                     )
                 }
 
-                // ТЕГИ
                 OutlinedTextField(
                     value = tagsInput,
                     onValueChange = { tagsInput = it },
@@ -971,7 +1178,6 @@ fun EditTaskDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Выбор даты
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1003,7 +1209,6 @@ fun EditTaskDialog(
                     )
                 }
 
-                // ПАПКА / КАТЕГОРИЯ
                 Column {
                     Text(
                         text = "Папка / Категория:",
@@ -1037,7 +1242,6 @@ fun EditTaskDialog(
                     )
                 }
 
-                // ТЕГИ
                 OutlinedTextField(
                     value = tagsInput,
                     onValueChange = { tagsInput = it },
