@@ -236,6 +236,10 @@ fun MainTaskScreen(
                 val loaded = taskRepository.getTasksForUser(user.id)
                 tasks.clear()
                 tasks.addAll(loaded)
+                val upcoming = loaded.firstOrNull { !it.isCompleted }
+                if (isNotificationsEnabled) {
+                    com.example.courseprojecttaskmanager.notification.NotificationHelper.updateLockScreenUpcomingTaskNotification(context, upcoming)
+                }
             } catch (e: Exception) {
                 e.printStackTrace()
             }
